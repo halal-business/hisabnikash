@@ -1,6 +1,6 @@
 // Keeps this small start page on the phone so the app opens quickly.
 // The app itself (inside the page) always comes fresh from Google.
-const CACHE = 'hisab-shell-v2';
+const CACHE = 'hisab-shell-v3';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
