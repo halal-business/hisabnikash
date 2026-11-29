@@ -9,29 +9,107 @@
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <style>
-    /* The app fills the whole screen; this page itself never scrolls or zooms. */
-    html, body { margin:0; height:100%; overflow:hidden; background:#f3f5f4;
-      overscroll-behavior:none; touch-action:pan-x pan-y; }
-    iframe { position:fixed; inset:0; width:100%; height:100%; border:0; display:block; }
+    html, body { margin:0; height:100%; background:#f3f5f4; overscroll-behavior:none; }
     #wait { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
-      gap:14px; font-family:'Noto Sans Bengali',sans-serif; color:#17603d; font-size:17px; }
+      gap:14px; padding:24px; text-align:center; font-family:'Noto Sans Bengali',sans-serif; color:#17603d; font-size:17px; }
     #wait img { width:84px; height:84px; border-radius:20px; }
-    #wait.gone { display:none; }
+    #wait button { font:inherit; font-weight:700; padding:10px 18px; border:0; border-radius:10px; background:#17603d; color:#fff; }
   </style>
 </head>
 <body>
-  <div id="wait"><img src="icon-192.png" alt=""><span>হিসাব-নিকাশ খুলছে…</span></div>
-  <iframe id="app" title="হিসাব-নিকাশ" allow="clipboard-write"
-    src="https://script.google.com/macros/s/AKfycbyqjJLGKS_3ziXwn2_E2okhHV6cie4LyUxf6u91uTEc-m-jNBhXoI6_YRSCXKEC0LED/exec"></iframe>
+  <div id="wait"><img src="icon-192.png" alt=""><span id="waitText">হিসাব-নিকাশ খুলছে…</span></div>
   <script>
-    document.getElementById('app').addEventListener('load', function () {
-      document.getElementById('wait').classList.add('gone');
-    });
-    // The app asks for a reload when a new version has been published.
-    window.addEventListener('message', function (event) {
-      if (event.data && event.data.hisab === 'reload') location.reload();
-    });
+  (function () {
+    // The app's screens and data come from Google Apps Script, but without any
+    // Google sign-in: so phones signed in to several Google accounts work, and
+    // there is no Google notice bar.
+    var EXEC = 'https://script.google.com/macros/s/AKfycbyqjJLGKS_3ziXwn2_E2okhHV6cie4LyUxf6u91uTEc-m-jNBhXoI6_YRSCXKEC0LED/exec';
+    var KEY = 'hisabAppHtml';
+
+    // Runs inside the app page: talks to Apps Script the same way the app
+    // always has (google.script.run), and keeps a saved copy of the app up to date.
+    function bridge(EXEC, KEY) {
+      function later(fn, value) { if (fn) setTimeout(function () { fn(value); }, 0); }
+      function call(name, args, ok, fail) {
+        fetch(EXEC, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ method: name, args: args }) })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(function (d) {
+            if (d && d.ok) later(ok, d.result);
+            else later(fail, new Error((d && d.error) || 'সার্ভারের সঙ্গে যোগাযোগ করা যায়নি।'));
+          }, function () { later(fail, new Error('Network connection failed. সার্ভারের সঙ্গে যোগাযোগ করা যায়নি।')); });
+      }
+      function runner(ok, fail) {
+        return new Proxy({}, { get: function (_, name) {
+          if (name === 'withSuccessHandler') return function (h) { return runner(h, fail); };
+          if (name === 'withFailureHandler') return function (h) { return runner(ok, h); };
+          if (name === 'withUserObject') return function () { return runner(ok, fail); };
+          if (typeof name !== 'string') return undefined;
+          return function () { call(name, Array.prototype.slice.call(arguments), ok, fail); };
+        } });
+      }
+      window.google = { script: { run: runner(null, null) } };
+      function update() {
+        fetch(EXEC + '?raw=1', { credentials: 'omit', cache: 'no-store' })
+          .then(function (r) { return r.text(); })
+          .then(function (t) { if (t.indexOf('</html>') >= 0) { try { localStorage.setItem(KEY, t); } catch (e) {} } })
+          .catch(function () {})
+          .then(function () { location.reload(); });
+      }
+      window.HISAB_SHELL = { update: update };
+      window.addEventListener('message', function (e) { if (e.data && e.data.hisab === 'reload') location.reload(); });
+      // Check for a newer version of the app and keep it for the next opening.
+      window.addEventListener('load', function () {
+        fetch(EXEC + '?raw=1', { credentials: 'omit', cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.text() : null; })
+          .then(function (t) {
+            if (!t || t.indexOf('</html>') < 0) return;
+            var old = null;
+            try { old = localStorage.getItem(KEY); localStorage.setItem(KEY, t); } catch (e) {}
+            if (old && old !== t && !document.getElementById('updateBar')) {
+              var bar = document.createElement('div'); bar.id = 'updateBar'; bar.className = 'update-bar';
+              var text = document.createElement('span'); text.textContent = 'নতুন সংস্করণ এসেছে।';
+              var btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'আপডেট করুন';
+              btn.onclick = function () { location.reload(); };   // the new copy is already saved
+              bar.appendChild(text); bar.appendChild(btn); document.body.appendChild(bar);
+            }
+          }).catch(function () {});
+      });
+    }
+
+    function show(html) {
+      var head = '<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#17603d">' +
+        '<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">' +
+        '<script>(' + bridge.toString() + ')(' + JSON.stringify(EXEC) + ',' + JSON.stringify(KEY) + ');<\/script>';
+      html = html.replace(/<head[^>]*>/i, function (m) { return m + head; });
+      document.open(); document.write(html); document.close();
+    }
+
+    function load() {
+      document.getElementById('waitText').textContent = 'হিসাব-নিকাশ খুলছে…';
+      var cached = null;
+      try { cached = localStorage.getItem(KEY); } catch (e) {}
+      if (cached) { show(cached); return; }
+      fetch(EXEC + '?raw=1', { credentials: 'omit', cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })
+        .then(function (t) {
+          if (t.indexOf('</html>') < 0) throw new Error();
+          try { localStorage.setItem(KEY, t); } catch (e) {}
+          show(t);
+        })
+        .catch(function () {
+          var w = document.getElementById('wait');
+          document.getElementById('waitText').textContent = 'অ্যাপ খোলা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।';
+          if (!document.getElementById('retry')) {
+            var b = document.createElement('button'); b.id = 'retry'; b.textContent = 'আবার চেষ্টা করুন';
+            b.onclick = load; w.appendChild(b);
+          }
+        });
+    }
+
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+    load();
+  })();
   </script>
 </body>
 </html>
