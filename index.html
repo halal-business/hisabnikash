@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>হিসাব-নিকাশ</title>
+  <meta name="theme-color" content="#17603d">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    /* The app fills the whole screen; this page itself never scrolls or zooms. */
+    html, body { margin:0; height:100%; overflow:hidden; background:#f3f5f4;
+      overscroll-behavior:none; touch-action:pan-x pan-y; }
+    iframe { position:fixed; inset:0; width:100%; height:100%; border:0; display:block; }
+    #wait { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+      gap:14px; font-family:'Noto Sans Bengali',sans-serif; color:#17603d; font-size:17px; }
+    #wait img { width:84px; height:84px; border-radius:20px; }
+    #wait.gone { display:none; }
+  </style>
+</head>
+<body>
+  <div id="wait"><img src="icon-192.png" alt=""><span>হিসাব-নিকাশ খুলছে…</span></div>
+  <iframe id="app" title="হিসাব-নিকাশ" allow="clipboard-write"
+    src="https://script.google.com/macros/s/AKfycbyqjJLGKS_3ziXwn2_E2okhHV6cie4LyUxf6u91uTEc-m-jNBhXoI6_YRSCXKEC0LED/exec"></iframe>
+  <script>
+    document.getElementById('app').addEventListener('load', function () {
+      document.getElementById('wait').classList.add('gone');
+    });
+    // The app asks for a reload when a new version has been published.
+    window.addEventListener('message', function (event) {
+      if (event.data && event.data.hisab === 'reload') location.reload();
+    });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  </script>
+</body>
+</html>
