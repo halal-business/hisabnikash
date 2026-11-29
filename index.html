@@ -91,8 +91,14 @@
       var cached = null;
       try { cached = localStorage.getItem(KEY); } catch (e) {}
       if (cached) { show(cached); return; }
-      fetch(EXEC + '?raw=1', { credentials: 'omit', cache: 'no-store' })
-        .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })
+      // Give up after 30 seconds and offer "try again" instead of waiting forever.
+      var controller = window.AbortController ? new AbortController() : null;
+      var slow = setTimeout(function () {
+        document.getElementById('waitText').textContent = 'ইন্টারনেট ধীর, একটু অপেক্ষা করুন…';
+      }, 8000);
+      var stop = setTimeout(function () { if (controller) controller.abort(); }, 30000);
+      fetch(EXEC + '?raw=1', { credentials: 'omit', cache: 'no-store', signal: controller ? controller.signal : undefined })
+        .then(function (r) { clearTimeout(slow); clearTimeout(stop); if (!r.ok) throw new Error(); return r.text(); }, function (e) { clearTimeout(slow); clearTimeout(stop); throw e; })
         .then(function (t) {
           if (t.indexOf('</html>') < 0) throw new Error();
           try { localStorage.setItem(KEY, t); } catch (e) {}
@@ -109,7 +115,10 @@
     }
 
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
-    load();
+    // Swap in the app only after this start page has finished loading;
+    // doing it earlier would put the app underneath the "opening…" screen.
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(load, 0); });
+    else setTimeout(load, 0);
   })();
   </script>
 </body>
